@@ -17,6 +17,15 @@ class QuantumProvider:
     def generate_qubits(self, groups: dict[str, int]) -> dict[str, str]:
         raise NotImplementedError
 
+    # Submit and poll keeps every backend behind the same non-blocking interface.
+    # submit() returns a handle, poll(handle) returns the bits, or None while still queued.
+    # Instant backends just compute in submit() and hand the result back as the handle.
+    def submit(self, groups: dict[str, int]):
+        return self.generate_qubits(groups)
+
+    def poll(self, handle) -> dict[str, str] | None:
+        return handle
+
 
 class ClassicalProvider(QuantumProvider):
     def __init__(self):
@@ -92,21 +101,27 @@ class IBMProvider(QuantumProvider):
             backend=self.backend, optimization_level=1
         )
 
-    def generate_qubits(self, groups: dict[str, int]) -> dict[str, str]:
+    def submit(self, groups: dict[str, int]):
         total_random = sum(groups.values())
-        q_str = ""
         # When total bits are 0, there is nothing to submit
-        if total_random > 0:
-            qc = circuit_builder()
-            # Hardware only runs its native gates, so transpile before submitting
-            isa_circuit = self.pass_manager.run(qc)
-            # Run enough shots to cover the total, concatenate, then slice into groups
-            shots = ceil(total_random / CIRCUIT_WIDTH)
-            sampler = SamplerV2(mode=self.backend)
-            job = sampler.run([isa_circuit], shots=shots)
-            result = job.result()
-            # measure_all names its classical register "meas"
-            for measurement in result[0].data.meas.get_bitstrings():
-                q_str += measurement
+        if total_random == 0:
+            return None, groups
+        qc = circuit_builder()
+        # Hardware only runs its native gates, so transpile before submitting
+        isa_circuit = self.pass_manager.run(qc)
+        # Run enough shots to cover the total, concatenate, then slice into groups
+        shots = ceil(total_random / CIRCUIT_WIDTH)
+        sampler = SamplerV2(mode=self.backend)
+        return sampler.run([isa_circuit], shots=shots), groups
 
+    def poll(self, handle) -> dict[str, str] | None:
+        job, groups = handle
+        if job is None:
+            return slice_bits("", groups)
+        if not job.in_final_state():
+            return None
+        # result() raises if the job errored or was cancelled
+        result = job.result()
+        # measure_all names its classical register "meas"
+        q_str = "".join(result[0].data.meas.get_bitstrings())
         return slice_bits(q_str, groups)

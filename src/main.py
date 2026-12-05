@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+from uuid import uuid4
+
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, AfterValidator
 from typing import Annotated
 
@@ -52,12 +54,30 @@ def read_root():
     return {"status": "ok"}
 
 
-# Request bit generation
-# Not using async because I want the generation to run in external thread pool, otherwise a slow call would block the event loop
-# A known issue to fix later is the timeout in godot, if the hardware takes too long. Commented on issue #39.
-@app.post("/quantum/bits")
-def generate(qinput: QInput):
-    return {
-        "bits": active_provider.generate_qubits(qinput.groups),
-        "backend": active_provider.name,
-    }
+# Submit a bit request and return a job id at once, so a long hardware queue never holds the connection.
+# Not using async because submit() can compute, and the thread pool keeps that off the event loop.
+# ponytail: jobs live in memory and are lost on restart, a result is delivered once then dropped.
+jobs: dict[str, object] = {}
+
+
+@app.post("/quantum/bits", status_code=202)
+def submit(qinput: QInput):
+    job_id = uuid4().hex
+    jobs[job_id] = active_provider.submit(qinput.groups)
+    return {"job_id": job_id, "backend": active_provider.name}
+
+
+# Poll for the result: "pending" until the provider has the bits, then "done" with them.
+@app.get("/quantum/bits/{job_id}")
+def poll(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Unknown job id")
+    try:
+        bits = active_provider.poll(jobs[job_id])
+    except Exception as e:
+        del jobs[job_id]
+        raise HTTPException(status_code=502, detail=f"Job failed: {e}")
+    if bits is None:
+        return {"status": "pending", "backend": active_provider.name}
+    del jobs[job_id]
+    return {"status": "done", "bits": bits, "backend": active_provider.name}

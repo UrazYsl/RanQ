@@ -162,6 +162,9 @@ def test_ibm_transpiles_for_backend_before_submitting(ibm_env):
             return ["0" * CIRCUIT_WIDTH]
 
     class FakeJob:
+        def in_final_state(self):
+            return True
+
         def result(self):
             data = type("D", (), {"meas": FakeBits()})()
             return [type("R", (), {"data": data})()]
@@ -175,7 +178,43 @@ def test_ibm_transpiles_for_backend_before_submitting(ibm_env):
             return FakeJob()
 
     ibm_env.setattr(quantumproviders, "SamplerV2", FakeSampler)
-    IBMProvider().generate_qubits({"a": 4})
+    provider = IBMProvider()
+    provider.poll(provider.submit({"a": 4}))
     gates = set(submitted[0].count_ops()) - {"measure", "barrier"}
     assert gates <= set(FAKE_BACKEND.operation_names)
     assert "h" not in gates
+
+
+def test_ibm_poll_returns_none_while_queued_then_bits(ibm_env):
+    state = {"done": False}
+
+    class FakeBits:
+        def get_bitstrings(self):
+            return ["01" * (CIRCUIT_WIDTH // 2)]
+
+    class FakeJob:
+        def in_final_state(self):
+            return state["done"]
+
+        def result(self):
+            data = type("D", (), {"meas": FakeBits()})()
+            return [type("R", (), {"data": data})()]
+
+    class FakeSampler:
+        def __init__(self, mode):
+            pass
+
+        def run(self, circuits, shots):
+            return FakeJob()
+
+    ibm_env.setattr(quantumproviders, "SamplerV2", FakeSampler)
+    provider = IBMProvider()
+    handle = provider.submit({"a": 4})
+    assert provider.poll(handle) is None
+    state["done"] = True
+    assert provider.poll(handle) == {"a": "0101"}
+
+
+def test_ibm_zero_bits_submits_nothing(ibm_env):
+    provider = IBMProvider()
+    assert provider.poll(provider.submit({"a": 0})) == {"a": ""}
