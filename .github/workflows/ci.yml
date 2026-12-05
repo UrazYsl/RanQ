@@ -24,6 +24,7 @@ jobs:
 
     env:
       UV_NO_PROGRESS: "1"
+      UV_PYTHON: ${{ matrix.python-version }}
 
     steps:
       - uses: actions/checkout@v4
