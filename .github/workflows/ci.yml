@@ -46,4 +46,7 @@ jobs:
 
         # Need to select a threshold
       - name: Run tests with pytest
+        # Preload the system libgomp: the one bundled in qiskit-aer fails with "cannot allocate memory in static TLS block" on current runners
+        env:
+          LD_PRELOAD: /lib/x86_64-linux-gnu/libgomp.so.1
         run: uv run pytest --cov --cov-report=xml --cov-fail-under=80
