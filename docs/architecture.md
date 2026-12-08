@@ -19,13 +19,13 @@ Godot is an open source game engine which the extension is based on. It requests
 
 # Connections #
 ## Godot to FastAPI ##
-Godot requests raw bits through FastAPI, which runs the Qiskit circuit and returns them. Godot then does all the generation on its side.
+Godot submits a bit request through FastAPI and polls for the result, while FastAPI runs the Qiskit circuit. Godot then does all the generation on its side.
 
 ## FastAPI to Qiskit ##
 FastAPI delivers the requests to Qiskit's quantum circuits, and the reverse. Both live in the same service as both are Python based.
 
 ## Qiskit to Quantum Computer/Simulator ##
-Qiskit authenticates with an API token and instance CRN, picks a backend (a real machine or a simulator), transpiles the circuit so it matches that specific hardware's layout, submits it as a job, and because real hardware has a queue, waits for the result before returning it.
+Qiskit authenticates with an API token and instance CRN, picks a backend (a real machine or a simulator), transpiles the circuit so it matches that specific hardware's layout, submits it as a job, and because real hardware has a queue, hands back a job id at once instead of waiting. Godot polls until the job is done and the bits are ready.
 
 # Design Choices #
 ## Raw Bits, Not Game Content ##

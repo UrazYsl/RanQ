@@ -32,7 +32,7 @@ Tasks:
   - [X] Implement the IBMQuantum provider (authenticate, select backend)
   - [X] Add circuit transpilation for the target hardware
   - [X] Handle job submission and polling (account for long free-tier queues)
-  - [ ] Run a small bit generation on real hardware
+  - [X] Run a small bit generation on real hardware
   - [X] Keep the API token out of the repo (.env, gitignored)
 
 ## Phase 4: Research Layer
