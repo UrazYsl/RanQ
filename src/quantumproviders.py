@@ -5,7 +5,9 @@ from qiskit.transpiler import StagedPassManager
 from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
 from random import randint
 from math import ceil
-from config import CIRCUIT_WIDTH, IBM_CRN, IBM_TOKEN
+from config import CIRCUIT_WIDTH, IBM_CRN, IBM_TOKEN, LOG_FILE
+from datetime import datetime, timezone
+import json
 
 
 class QuantumProvider:
@@ -125,3 +127,29 @@ class IBMProvider(QuantumProvider):
         # measure_all names its classical register "meas"
         q_str = "".join(result[0].data.meas.get_bitstrings())
         return slice_bits(q_str, groups)
+
+
+class LoggingWrapper(QuantumProvider):
+    provider: QuantumProvider
+
+    def __init__(self, prov: QuantumProvider):
+        self.provider = prov
+        super().__init__(prov.name)
+
+    def submit(self, groups: dict[str, int]):
+        handle = self.provider.submit(groups)
+        backend = getattr(self.provider, "backend", None)
+        machine = backend.name if backend else self.name
+        record = {
+            "event": "submit",
+            "provider": self.name,
+            "machine": machine,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "groups": groups,
+        }
+        with open(LOG_FILE, "a") as f:
+            f.write(json.dumps(record) + "\n")
+        return handle
+
+    def poll(self, handle) -> dict[str, str] | None:
+        return self.provider.poll(handle)
