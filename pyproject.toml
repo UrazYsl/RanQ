@@ -10,6 +10,7 @@ dependencies = [
     "qiskit>=2.6.0",
     "qiskit-aer>=0.18.0",
     "qiskit-ibm-runtime>=0.51.0",
+    "python-dotenv>=1.2.4",
 ]
 
 [project.optional-dependencies]
@@ -27,4 +28,5 @@ testpaths = ["tests"]
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "pandas>=3.1.2",
 ]

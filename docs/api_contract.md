@@ -42,7 +42,7 @@ A result is delivered once, then the job is dropped. An unknown or already deliv
 ## Rules
 
 - Total bits requested (sum of `groups` values) is capped at 1000. Set in server config, changeable.
-- Backend is chosen server-side via config. The caller never specifies it.
+- Backend is chosen server-side via the `RANQ_BACKEND` setting (default `simulator`). The caller never specifies it.
 - Bits are always returned as strings of "0" and "1".
 - Each requested group name appears in the response under the same name. Groups are independent, so a problem with one does not shift or affect the others.
 - The caller interprets the bits. The service knows nothing game-specific.

@@ -1,5 +1,6 @@
 import sys
 import os
+import subprocess
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -105,3 +106,32 @@ def test_providers_are_not_created_until_selected():
 
     assert all(isinstance(cls, type) for cls in main.providers.values())
     assert not isinstance(main.active_provider, main.IBMProvider)
+
+
+# RANQ_BACKEND is read once at import, so each case starts a fresh interpreter.
+SRC_DIR = os.path.join(os.path.dirname(__file__), "..", "src")
+
+
+def import_main_with_backend(value):
+    env = {**os.environ, "RANQ_BACKEND": value}
+    return subprocess.run(
+        [sys.executable, "-c", "import main"],
+        cwd=SRC_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_unknown_backend_fails_with_clear_message():
+    result = import_main_with_backend("clasical")
+    assert result.returncode != 0
+    last_line = result.stderr.strip().splitlines()[-1]
+    assert last_line.startswith("ValueError")
+    assert "clasical" in last_line
+    for name in ("classical", "simulator", "ibm"):
+        assert name in last_line
+
+
+def test_valid_backend_starts():
+    assert import_main_with_backend("classical").returncode == 0
