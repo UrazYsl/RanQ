@@ -7,6 +7,8 @@ from random import randint
 from math import ceil
 from config import CIRCUIT_WIDTH, IBM_CRN, IBM_TOKEN, LOG_FILE
 from datetime import datetime, timezone
+from time import perf_counter
+from uuid import uuid4
 import json
 
 
@@ -135,21 +137,42 @@ class LoggingWrapper(QuantumProvider):
     def __init__(self, prov: QuantumProvider):
         self.provider = prov
         super().__init__(prov.name)
+        # Maps id(handle) to (job_id, start time). The handle stays alive in main.py's
+        # jobs dict until the result is delivered, so its id is a stable key.
+        self.pending = {}
 
-    def submit(self, groups: dict[str, int]):
-        handle = self.provider.submit(groups)
+    def _log(self, event: str, job_id: str, **extra):
         backend = getattr(self.provider, "backend", None)
-        machine = backend.name if backend else self.name
         record = {
-            "event": "submit",
+            "event": event,
+            "job_id": job_id,
             "provider": self.name,
-            "machine": machine,
+            "machine": backend.name if backend else self.name,
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "groups": groups,
+            **extra,
         }
         with open(LOG_FILE, "a") as f:
             f.write(json.dumps(record) + "\n")
+
+    def submit(self, groups: dict[str, int]):
+        handle = self.provider.submit(groups)
+        job_id = uuid4().hex
+        self.pending[id(handle)] = (job_id, perf_counter())
+        self._log("submit", job_id, groups=groups)
         return handle
 
     def poll(self, handle) -> dict[str, str] | None:
-        return self.provider.poll(handle)
+        try:
+            bits = self.provider.poll(handle)
+        except Exception as e:
+            self._finish("failed", handle, error=str(e))
+            raise
+        # Still queued: nothing to record, the caller will poll again.
+        if bits is not None:
+            self._finish("done", handle, bits=bits)
+        return bits
+
+    def _finish(self, event: str, handle, **extra):
+        job_id, start = self.pending.pop(id(handle), (None, None))
+        duration = perf_counter() - start if start is not None else None
+        self._log(event, job_id, duration_s=duration, **extra)

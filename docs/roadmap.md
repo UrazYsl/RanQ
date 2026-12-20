@@ -38,8 +38,8 @@ Tasks:
 ## Phase 4: Research Layer
 Goal: classical, simulator, and quantum outputs are logged and comparable.
 Tasks:
-  - [ ] Build a logging wrapper around providers (records every call + which backend)
-  - [ ] Log generation outputs to a file or dataset (backend, result, timestamp)
+  - [X] Build a logging wrapper around providers (records every call + which backend)
+  - [X] Log generation outputs to a file or dataset (backend, result, timestamp)
   - [ ] Implement the classical baseline for comparison (Kami)
   - [ ] Run the same generation across all backends and collect the data
   - [ ] Analyze and compare output distributions (classical vs simulator vs hardware)

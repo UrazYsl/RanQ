@@ -1,3 +1,4 @@
+import json
 import sys
 import os
 
@@ -6,7 +7,13 @@ import pytest
 import quantumproviders
 from config import CIRCUIT_WIDTH
 from qiskit_ibm_runtime.fake_provider import FakeSherbrooke
-from quantumproviders import ClassicalProvider, SimulatorProvider, IBMProvider
+from quantumproviders import (
+    ClassicalProvider,
+    SimulatorProvider,
+    IBMProvider,
+    LoggingWrapper,
+    QuantumProvider,
+)
 
 # Negative counts are rejected at the API layer (see int_validation in
 # main.py), so providers assume clean input and are not tested for them.
@@ -218,3 +225,86 @@ def test_ibm_poll_returns_none_while_queued_then_bits(ibm_env):
 def test_ibm_zero_bits_submits_nothing(ibm_env):
     provider = IBMProvider()
     assert provider.poll(provider.submit({"a": 0})) == {"a": ""}
+
+
+# LoggingWrapper: LOG_FILE is redirected to a temp file by conftest.py
+def read_log():
+    with open(quantumproviders.LOG_FILE) as f:
+        return [json.loads(line) for line in f]
+
+
+class FakeProvider(QuantumProvider):
+    """Scripted provider: poll returns each queued outcome in turn, raising exceptions."""
+
+    def __init__(self, outcomes, backend=None):
+        super().__init__("fake")
+        self.outcomes = list(outcomes)
+        if backend:
+            self.backend = backend
+
+    def submit(self, groups):
+        return ("handle", groups)
+
+    def poll(self, handle):
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def test_wrapper_returns_inner_results_unchanged():
+    wrapper = LoggingWrapper(FakeProvider([{"a": "01"}]))
+    handle = wrapper.submit({"a": 2})
+    assert handle == ("handle", {"a": 2})
+    assert wrapper.poll(handle) == {"a": "01"}
+    assert wrapper.name == "fake"
+
+
+def test_wrapper_logs_submit_then_done_with_same_job_id():
+    wrapper = LoggingWrapper(FakeProvider([{"a": "01"}]))
+    handle = wrapper.submit({"a": 2})
+    wrapper.poll(handle)
+    submit, done = read_log()
+    assert submit["event"] == "submit"
+    assert submit["groups"] == {"a": 2}
+    assert done["event"] == "done"
+    assert done["bits"] == {"a": "01"}
+    assert done["job_id"] == submit["job_id"]
+    assert done["duration_s"] >= 0
+    assert wrapper.pending == {}
+
+
+def test_wrapper_does_not_log_pending_polls():
+    wrapper = LoggingWrapper(FakeProvider([None, None, {"a": "1"}]))
+    handle = wrapper.submit({"a": 1})
+    assert wrapper.poll(handle) is None
+    assert wrapper.poll(handle) is None
+    assert len(read_log()) == 1
+    wrapper.poll(handle)
+    assert [e["event"] for e in read_log()] == ["submit", "done"]
+
+
+def test_wrapper_logs_failure_and_reraises():
+    wrapper = LoggingWrapper(FakeProvider([RuntimeError("cancelled")]))
+    handle = wrapper.submit({"a": 1})
+    with pytest.raises(RuntimeError, match="cancelled"):
+        wrapper.poll(handle)
+    failed = read_log()[-1]
+    assert failed["event"] == "failed"
+    assert failed["error"] == "cancelled"
+    assert wrapper.pending == {}
+
+
+def test_wrapper_logs_machine_name_when_provider_has_backend():
+    class FakeBackend:
+        name = "ibm_fake_chip"
+
+    wrapper = LoggingWrapper(FakeProvider([], backend=FakeBackend()))
+    wrapper.submit({"a": 1})
+    assert read_log()[0]["machine"] == "ibm_fake_chip"
+
+
+def test_wrapper_machine_falls_back_to_provider_name():
+    wrapper = LoggingWrapper(FakeProvider([]))
+    wrapper.submit({"a": 1})
+    assert read_log()[0]["machine"] == "fake"
