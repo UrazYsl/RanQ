@@ -19,6 +19,10 @@ providers = {
     "simulator": SimulatorProvider,
     "ibm": IBMProvider,
 }
+if BACKEND not in list(providers):
+    raise ValueError(
+        f"Unknown RANQ_BACKEND: {BACKEND}. Choose one of: {','.join(providers)}"
+    )
 active_provider = LoggingWrapper(providers[BACKEND]())
 
 

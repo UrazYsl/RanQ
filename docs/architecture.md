@@ -41,6 +41,8 @@ This lets us test and develop without any quantum hardware since the classical a
 ## Server-Side Backend Selection ##
 The caller never picks the backend. The active backend (classical, simulator, or real hardware) is chosen by server config. The game just asks for bits and does not know or care which backend served them.
 
+The backend is set with the `RANQ_BACKEND` setting (`classical`, `simulator` or `ibm`). It defaults to `simulator`, so nobody needs an account or any setup to try RanQ. The setting can live in `.env` or be set in the terminal, and a terminal value wins over the file. RanQ loads `.env` from the repo root on its own. The value is read once at startup, so switching backend means restarting the server, and an unknown value stops the server at startup with an error that lists the valid names.
+
 Requests are also capped at a configurable limit set in server config, to prevent a single request from asking for an unreasonable amount of bits. The exact request and response shapes are defined in api_contract.md.
 
 ## Only The Active Backend Is Created ##
@@ -52,6 +54,9 @@ This means IBM credentials are only needed when the IBM backend is selected. Any
 All validation (the bit cap, non-negative counts, non-empty group names) lives at the API layer. Providers trust their input and do not re-check it, so they must only be called with requests that have already passed through the endpoint's validation.
 
 This keeps the rules in one place instead of repeating them in every provider. Anything that wraps or calls providers, such as the research logging layer, has to use the same validated input rather than calling a provider with raw values.
+
+## Classical Baseline ##
+The classical backend is the control for the research comparison. It uses Python's `random.randint`, which is a pseudo-random generator, so it produces bits that look random but come from a deterministic algorithm. The simulator and hardware backends produce bits from quantum measurement. Because all three sit behind the same provider interface and the same logging wrapper, the same request produces the same log fields on every backend, and the rows can be compared directly. Join each `submit` line to its `done` line on `job_id`, then filter by `provider`.
 
 ## Logging Wrapper ##
 `LoggingWrapper` sits between the endpoint and the active provider. The endpoint talks to the wrapper, and the wrapper forwards every call to the real provider and returns its answer untouched, so the `/quantum/bits` response never changes. Because the wrapper only depends on the provider interface, it works around any provider without changes inside them.

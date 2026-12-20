@@ -16,7 +16,7 @@ cd RanQ
 uv sync --all-extras
 ```
 
-The classical and simulator backends need no credentials. For the IBM Quantum backend, copy `.env.example` to `.env` and fill in your API token and instance CRN. Never commit `.env`.
+The classical and simulator backends need no credentials. For the IBM Quantum backend, copy `.env.example` to `.env` and fill in your API token and instance CRN. RanQ loads `.env` from the repo root automatically. Never commit `.env`.
 
 ## Checks
 
