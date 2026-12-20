@@ -53,6 +53,16 @@ All validation (the bit cap, non-negative counts, non-empty group names) lives a
 
 This keeps the rules in one place instead of repeating them in every provider. Anything that wraps or calls providers, such as the research logging layer, has to use the same validated input rather than calling a provider with raw values.
 
+## Logging Wrapper ##
+`LoggingWrapper` sits between the endpoint and the active provider. The endpoint talks to the wrapper, and the wrapper forwards every call to the real provider and returns its answer untouched, so the `/quantum/bits` response never changes. Because the wrapper only depends on the provider interface, it works around any provider without changes inside them.
+
+It appends one JSON object per line to `calls.jsonl` in the repo root (the path is `LOG_FILE` in config, and the file is gitignored). There are three events:
+- `submit`: the requested `groups`.
+- `done`: the returned `bits` and `duration_s`, which on real hardware includes the queue time.
+- `failed`: the `error` text and `duration_s`. The error is still raised, so the API returns its 502 as before.
+
+Every line also holds `job_id`, `provider`, `machine` and `timestamp`. The `job_id` is the wrapper's own, shared by the `submit` and `done`/`failed` lines of one job. `provider` is `classical`, `simulator` or `ibm`. `machine` is the actual backend that served the job, for example the IBM chip picked by `least_busy`, and equals `provider` for the local backends. Polls that find the job still pending are not logged.
+
 ## REST as The Bridge ##
 Godot and the quantum service talk over REST (HTTP/JSON on localhost), which is enough because generation happens at discrete moments, not every frame.
 
