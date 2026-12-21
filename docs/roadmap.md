@@ -42,8 +42,8 @@ Tasks:
   - [X] Log generation outputs to a file or dataset (backend, result, timestamp)
   - [X] Implement the classical baseline for comparison
   - [X] Run the same generation across all backends and collect the data
-  - [ ] Analyze and compare output distributions (classical vs simulator vs hardware)
-  - [ ] Write up the findings
+  - [X] Analyze and compare output distributions (classical vs simulator vs hardware)
+  - [X] Write up the findings
 
 ## Phase 5: Presentable Game
 Goal: the demo is a coherent, playable, presentable roguelike, not finished but demoable.
